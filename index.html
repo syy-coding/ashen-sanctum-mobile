@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#16121d" />
+  <title>灰烬圣所：暗影地牢 · 手机触屏版</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+  <link rel="stylesheet" href="./css/mobile.css" />
+</head>
+<body>
+  <div id="game-root">
+    <!-- Main Pixel Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD & Touch Controls Layer (Visible while playing) -->
+    <div id="hud-layer" class="hidden">
+      <!-- Top Slim Full-Width XP Bar -->
+      <div class="xp-top-strip">
+        <div id="xp-bar-fill" class="xp-bar-fill"></div>
+        <div id="xp-bar-text" class="xp-bar-text">Lv.1 (成长期) · 0 / 130 (0%)</div>
+      </div>
+
+      <!-- Top-Left: Compact Mobile Player Unit Frame + Zone + Currencies + Guide -->
+      <div id="hud-top-left">
+        <div class="unit-frame">
+          <div class="unit-avatar-wrap">
+            <canvas id="unit-avatar" width="32" height="32"></canvas>
+            <span id="unit-level" class="unit-level-badge">1</span>
+          </div>
+          <div class="unit-bars">
+            <div class="unit-zone-row">
+              <span id="hud-zone-name" class="unit-zone-name">灰烬营地</span>
+              <span id="hud-zone-tier" class="badge-tier hidden"></span>
+            </div>
+            <div class="bar-track hp-track">
+              <div id="unit-hp-fill" class="bar-fill hp-fill"></div>
+              <span id="unit-hp-text" class="bar-text">185 / 185</span>
+            </div>
+            <div class="bar-track mp-track">
+              <div id="unit-mp-fill" class="bar-fill mp-fill"></div>
+              <span id="unit-mp-text" class="bar-text">65 / 65</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="currency-strip">
+          <div class="cur-chip" title="金币"><span class="cur-dot cur-gold"></span><span id="cur-gold">0</span></div>
+          <div class="cur-chip" title="秘境粉尘"><span class="cur-dot cur-dust"></span><span id="cur-dust">0</span></div>
+          <div class="cur-chip" title="暗影符石"><span class="cur-dot cur-waystone"></span><span id="cur-waystones">0</span></div>
+          <div class="cur-chip" title="深渊印记"><span class="cur-dot cur-seal"></span><span id="cur-seals">0</span></div>
+        </div>
+
+        <div id="hud-dungeon-mods" class="mod-pills"></div>
+        <div id="hud-buffs" class="buff-bar"></div>
+        <!-- Collapsible Onboarding Guide Pill / Card -->
+        <div id="hud-guide-pill" class="guide-pill-wrap hidden"></div>
+      </div>
+
+      <!-- Top-Center: Boss / Elite Target Health Bar -->
+      <div id="hud-boss-bar" class="hidden">
+        <div class="boss-header">
+          <span id="boss-name" class="boss-name"></span>
+          <span id="boss-title" class="boss-title"></span>
+        </div>
+        <div id="boss-affixes" class="boss-affixes"></div>
+        <div class="boss-hp-track">
+          <div id="boss-hp-fill" class="boss-hp-fill"></div>
+          <span id="boss-hp-text" class="boss-hp-text"></span>
+        </div>
+      </div>
+
+      <!-- Top-Right: Tactical Minimap + Quick Action Drawer -->
+      <div id="hud-top-right">
+        <div class="top-right-row">
+          <!-- Compact Toggleable Action Drawer -->
+          <div class="top-quick-controls">
+            <div class="quick-pill-row">
+              <button id="btn-auto-battle" class="pill-btn auto-btn" title="切换自动战斗辅助">自动</button>
+              <button id="btn-open-waypoints" class="pill-btn wp-btn hidden" title="地牢内部传送网络">传送</button>
+              <button id="btn-menu-drawer" class="pill-btn menu-btn" title="展开功能菜单">
+                ≡ 菜单
+                <span id="badge-drawer-dot" class="notify-dot hidden"></span>
+              </button>
+            </div>
+            <!-- Expandable Mobile Menu Strip -->
+            <div id="quick-menu-strip" class="quick-menu-strip">
+              <button class="qmenu-btn" data-panel="character">
+                <span>角色</span>
+                <span id="badge-stat-pts" class="notify-dot hidden"></span>
+              </button>
+              <button class="qmenu-btn" data-panel="inventory">
+                <span>背包</span>
+                <span id="badge-bag-count" class="mini-count">0</span>
+              </button>
+              <button class="qmenu-btn" data-panel="skills">
+                <span>技能</span>
+                <span id="badge-skill-pts" class="notify-dot hidden"></span>
+              </button>
+              <button class="qmenu-btn" data-panel="bounties">
+                <span>悬赏</span>
+                <span id="badge-bounty-ready" class="notify-dot hidden"></span>
+              </button>
+              <button class="qmenu-btn" id="btn-portal-town">
+                <span id="btn-portal-label">地牢</span>
+              </button>
+              <button class="qmenu-btn" id="btn-save-now" title="立即保存">💾 存档</button>
+              <button class="qmenu-btn" id="btn-switch-char" title="切换角色栏位">⇄ 换角</button>
+              <button class="qmenu-btn" id="btn-sound" title="开关音效">🔊</button>
+              <button class="qmenu-btn" id="btn-help" title="操作指南">? 指南</button>
+            </div>
+          </div>
+
+          <!-- Tap-to-Expand Minimap -->
+          <div id="minimap-box" class="minimap-box" title="点击放大/缩小战术地图">
+            <canvas id="minimap-canvas" width="120" height="120"></canvas>
+            <div class="minimap-footer">
+              <span id="minimap-progress">0%</span>
+              <span class="minimap-tap-hint">点缩放</span>
+            </div>
+          </div>
+        </div>
+        <!-- Compact Dungeon Main Quest Badge -->
+        <div id="hud-main-quest" class="mq-compact hidden"></div>
+      </div>
+
+      <!-- Portrait Orientation Subtle Tip (Dismissible, Non-Blocking) -->
+      <div id="portrait-tip" class="portrait-tip">
+        <span>📱 建议横屏游玩，双摇杆视野更佳</span>
+        <button id="btn-dismiss-portrait" type="button">✕</button>
+      </div>
+
+      <!-- Center Toast Banner -->
+      <div id="hud-banner" class="center-banner hidden"></div>
+
+      <!-- ========== DUAL-THUMB MOBILE TOUCH CONTROLS ========== -->
+      <!-- Left Half: Dynamic Floating Virtual Joystick Capture Zone -->
+      <div id="touch-left-zone" class="touch-left-zone">
+        <div id="joystick-base" class="joystick-base idle">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+
+      <!-- Right Bottom: Ergonomic Arc Skill Wheel + Big Attack + Potions + Contextual Interact -->
+      <div id="touch-right-pad" class="touch-right-pad">
+        <!-- Skill Drag-to-Cancel Bubble (Visible only while dragging a skill to aim) -->
+        <div id="touch-cancel-zone" class="touch-cancel-zone hidden">✕ 拖至此取消</div>
+
+        <!-- Contextual Interact / Pickup FAB -->
+        <button id="btn-touch-interact" class="touch-interact-btn hidden inactive" type="button">
+          <span class="interact-icon">✦</span>
+          <span class="interact-label">交互</span>
+        </button>
+
+        <!-- Quick Potions -->
+        <button id="btn-touch-hp" class="touch-circle-btn pot-btn hp-pot" type="button" aria-label="生命药水">
+          <span class="pot-vial hp-vial"></span>
+          <span id="pot-hp-count" class="pot-count">5</span>
+          <div id="pot-hp-cd" class="cd-overlay"></div>
+        </button>
+        <button id="btn-touch-mp" class="touch-circle-btn pot-btn mp-pot" type="button" aria-label="法力药水">
+          <span class="pot-vial mp-vial"></span>
+          <span id="pot-mp-count" class="pot-count">3</span>
+          <div id="pot-mp-cd" class="cd-overlay"></div>
+        </button>
+
+        <!-- 4 Active Skills arranged in ergonomic quarter-circle arc -->
+        <button id="touch-skill-0" class="touch-circle-btn skill-arc-btn skill-pos-0" type="button"></button>
+        <button id="touch-skill-1" class="touch-circle-btn skill-arc-btn skill-pos-1" type="button"></button>
+        <button id="touch-skill-2" class="touch-circle-btn skill-arc-btn skill-pos-2" type="button"></button>
+        <button id="touch-skill-3" class="touch-circle-btn skill-arc-btn skill-pos-3" type="button"></button>
+
+        <!-- Big Primary Attack Button -->
+        <button id="btn-touch-attack" class="touch-attack-btn" type="button" aria-label="普通攻击">
+          <span class="attack-glyph">⚔</span>
+          <span class="attack-sub">攻击</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Full-Screen Mobile Modal Container -->
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+      <div id="modal-window" class="modal-window">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <h2 id="modal-title">面板</h2>
+            <span id="modal-subtitle" class="modal-subtitle"></span>
+          </div>
+          <button id="modal-close" class="modal-close" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Tap-to-Inspect Mobile Item Detail & Comparison Sheet -->
+    <div id="item-sheet-backdrop" class="item-sheet-backdrop hidden">
+      <div id="item-sheet" class="item-sheet"></div>
+    </div>
+
+    <!-- Title / 4-Slot Character Roster Screen -->
+    <div id="title-screen" class="title-screen">
+      <div class="title-panel">
+        <div class="title-emblem">✦ ASHEN SANCTUM MOBILE ✦</div>
+        <h1 class="game-title">灰烬圣所：暗影地牢</h1>
+        <p class="game-subtitle">暗黑像素 ARPG 手机触屏版 · 双摇杆 · 智能索敌 · 刷宝构筑 · 三大秘境</p>
+
+        <div id="roster-section" class="roster-section">
+          <div class="section-heading">本地角色栏位（4个独立存档 · 自动保存）</div>
+          <div id="roster-grid" class="roster-grid"></div>
+        </div>
+
+        <div class="char-create-section">
+          <div class="section-heading">
+            创建新角色
+            <span id="create-slot-indicator" class="create-slot-indicator">将保存至：栏位 1</span>
+          </div>
+          <div id="class-select-grid" class="class-select-grid"></div>
+          <div class="create-footer">
+            <input id="hero-name-input" type="text" maxlength="16" placeholder="输入冒险者称号 (如：灰烬行者)" value="灰烬行者" />
+            <button id="btn-start-new" class="primary-btn" type="button">踏入灰烬圣所</button>
+          </div>
+        </div>
+
+        <div class="mobile-tips-strip">
+          <span>🕹 左手滑动：动态虚拟摇杆</span>
+          <span>⚔ 右手普攻：长按连击 + 智能索敌</span>
+          <span>✨ 技能轮盘：短按索敌 / 按住拖拽瞄准</span>
+          <span>📱 可“添加到主屏幕”全屏游玩</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Death Screen Overlay -->
+    <div id="death-screen" class="death-screen hidden">
+      <div class="death-card">
+        <div class="death-skull">☠</div>
+        <h2>你已陨落于暗影之中</h2>
+        <p id="death-detail">所有装备、背包战利品与等级进度均已完好保留。</p>
+        <button id="btn-respawn" class="primary-btn danger-btn" type="button">在灰烬圣所重塑身躯</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

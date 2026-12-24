@@ -1,0 +1,22 @@
+{
+  "name": "灰烬圣所：暗影地牢 (手机版)",
+  "short_name": "灰烬圣所",
+  "description": "暗黑像素风触屏 ARPG · 双摇杆操作 · 词条刷宝 · 三大秘境副本",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0c0a10",
+  "theme_color": "#16121d",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
