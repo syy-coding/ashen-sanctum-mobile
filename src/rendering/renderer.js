@@ -305,7 +305,7 @@ export class WorldRenderer {
   }
 
   setZoom(zoom) {
-    this.zoom = clamp(Number(zoom) || 1.25, 0.85, 2.25);
+    this.zoom = clamp(Number(zoom) || 1.0, 0.50, 2.25);
   }
 
   getCamera() {

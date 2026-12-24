@@ -66,6 +66,13 @@ import {
   getSkillAimPoint,
   updateAutoBattle,
 } from './systems/mobileAssist.js';
+import {
+  loadDisplaySettings,
+  saveDisplaySettings,
+  getDefaultDisplaySettings,
+  getVisibleViewportSize,
+  computeDisplayMetrics,
+} from './systems/displayConfig.js';
 import { TouchController } from './input/touchController.js';
 import { initSpriteAtlas } from './rendering/pixelArt.js';
 import { VfxManager } from './rendering/vfx.js';
@@ -73,6 +80,7 @@ import { WorldRenderer } from './rendering/renderer.js';
 import { soundEngine } from './audio/soundEngine.js';
 import { MobileUIManager } from './ui/mobileUiManager.js';
 
+const gameRoot = document.getElementById('game-root');
 const canvas = document.getElementById('game-canvas');
 const minimapCanvas = document.getElementById('minimap-canvas');
 
@@ -82,14 +90,56 @@ const vfx = new VfxManager();
 const renderer = new WorldRenderer(canvas, minimapCanvas);
 const combat = new CombatSystem();
 
-// Tune mobile pixel camera zoom based on viewport size so sprites & combat arcs feel crisp on phones
-function syncMobileCameraZoom() {
-  const minDim = Math.min(window.innerWidth, window.innerHeight);
-  if (minDim <= 420) renderer.setZoom(1.15);
-  else if (minDim <= 640) renderer.setZoom(1.22);
-  else renderer.setZoom(1.3);
+let displaySettings = loadDisplaySettings();
+let currentDisplayMetrics = null;
+
+function applyDisplayLayout(nextPartial = null, persist = false, announce = false) {
+  if (nextPartial) {
+    displaySettings = saveDisplaySettings({ ...displaySettings, ...nextPartial });
+  } else if (persist) {
+    displaySettings = saveDisplaySettings(displaySettings);
+  }
+
+  const { viewportW, viewportH } = getVisibleViewportSize();
+  const metrics = computeDisplayMetrics(viewportW, viewportH, displaySettings);
+  currentDisplayMetrics = metrics;
+
+  if (gameRoot) {
+    if (metrics.isLetterboxed) {
+      gameRoot.classList.add('letterboxed');
+      gameRoot.style.inset = 'auto';
+      gameRoot.style.left = `${metrics.offsetX}px`;
+      gameRoot.style.top = `${metrics.offsetY}px`;
+      gameRoot.style.width = `${metrics.stageW}px`;
+      gameRoot.style.height = `${metrics.stageH}px`;
+    } else {
+      gameRoot.classList.remove('letterboxed');
+      gameRoot.style.inset = '0';
+      gameRoot.style.left = '';
+      gameRoot.style.top = '';
+      gameRoot.style.width = `${metrics.stageW}px`;
+      gameRoot.style.height = `${metrics.stageH}px`;
+    }
+    gameRoot.style.setProperty('--hud-scale', String(metrics.hudScale));
+    gameRoot.style.setProperty('--pad-scale', String(metrics.padScale));
+    gameRoot.style.setProperty('--joy-size', `${metrics.joySize}px`);
+    gameRoot.style.setProperty('--knob-size', `${metrics.knobSize}px`);
+  }
+
+  renderer.setZoom(metrics.cameraZoom);
+  renderer.resize();
+
+  if (touch) {
+    touch.maxRadius = metrics.joyMaxRadius;
+  }
+  if (ui) {
+    ui.syncDisplayUi(metrics);
+    if (announce) {
+      ui.showBanner(`显示方案：${metrics.preset.name} · ${metrics.fit.name}`, 1.6);
+    }
+  }
+  return metrics;
 }
-syncMobileCameraZoom();
 
 const state = {
   phase: GAME_STATE.TITLE,
@@ -790,6 +840,15 @@ const ui = new MobileUIManager({
       ui.showBanner(res?.reason || '扩建材料不足', 2.2);
     }
   },
+  onChangeDisplaySettings: (partial) => {
+    soundEngine.playUiClick();
+    applyDisplayLayout(partial, true, Boolean(partial?.presetId || partial?.fitMode));
+  },
+  onResetDisplaySettings: () => {
+    soundEngine.playUiClick();
+    applyDisplayLayout(getDefaultDisplaySettings(), true, true);
+  },
+  getDisplayMetrics: () => currentDisplayMetrics || applyDisplayLayout(),
 });
 
 // Dual-Thumb Mobile Touch Controller
@@ -951,10 +1010,26 @@ window.addEventListener('keyup', (e) => {
   keys.delete((e.key || '').toLowerCase());
 });
 
-window.addEventListener('resize', () => {
-  renderer.resize();
-  syncMobileCameraZoom();
+let displayResizeRaf = 0;
+function scheduleDisplaySync() {
+  if (displayResizeRaf) return;
+  displayResizeRaf = requestAnimationFrame(() => {
+    displayResizeRaf = 0;
+    applyDisplayLayout();
+  });
+}
+
+window.addEventListener('resize', scheduleDisplaySync);
+window.addEventListener('orientationchange', () => {
+  scheduleDisplaySync();
+  setTimeout(scheduleDisplaySync, 140);
+  setTimeout(scheduleDisplaySync, 360);
 });
+window.visualViewport?.addEventListener('resize', scheduleDisplaySync);
+
+// Prevent accidental iOS Safari pinch-zoom gestures on the game stage
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
 
 window.addEventListener('beforeunload', () => {
   if (state.phase === GAME_STATE.PLAYING && state.player) persistGame(false);
@@ -1064,6 +1139,7 @@ function frame(now) {
 }
 
 ui.showTitleScreen(listSaveSlots());
+applyDisplayLayout();
 requestAnimationFrame(frame);
 
 window.__ASHEN_MOBILE__ = {
@@ -1071,6 +1147,7 @@ window.__ASHEN_MOBILE__ = {
   ui,
   touch,
   renderer,
+  applyDisplayLayout,
   enterTown,
   enterOutskirts,
   enterDungeonById,

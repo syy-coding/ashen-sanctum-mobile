@@ -43,6 +43,7 @@ import {
   getItemReqLevel,
 } from '../systems/lootSystem.js';
 import { getResetSkillsCost } from '../systems/characterSystem.js';
+import { DISPLAY_PRESETS, FIT_MODES } from '../systems/displayConfig.js';
 import {
   BOUNTY_REFRESH_COST,
   MAX_POTION_STACK,
@@ -352,8 +353,10 @@ export class MobileUIManager {
       btnSaveNow: byId('btn-save-now'),
       btnSwitchChar: byId('btn-switch-char'),
       btnSound: byId('btn-sound'),
+      btnDisplaySettings: byId('btn-display-settings'),
       btnFullscreen: byId('btn-fullscreen'),
       btnHelp: byId('btn-help'),
+      titleDisplayBar: byId('title-display-bar'),
 
       // Center Notifications
       banner: byId('hud-banner'),
@@ -488,6 +491,12 @@ export class MobileUIManager {
 
     this.dom.btnSound?.addEventListener('click', () => {
       this.actions.onToggleMute?.();
+    });
+
+    this.dom.btnDisplaySettings?.addEventListener('click', () => {
+      this.setQuickMenuOpen(false);
+      if (this.activePanel === 'display') this.closeModal();
+      else this.openPanel('display', this.lastState);
     });
 
     this.dom.btnFullscreen?.addEventListener('click', () => {
@@ -1650,7 +1659,7 @@ export class MobileUIManager {
 
   openPanel(panelName, state = this.lastState) {
     if (state) this.lastState = state;
-    if (!this.lastState && panelName !== 'help' && panelName !== 'fullscreen_guide') return;
+    if (!this.lastState && panelName !== 'help' && panelName !== 'fullscreen_guide' && panelName !== 'display') return;
 
     this.activePanel = panelName;
     this.closeItemSheet();
@@ -1717,9 +1726,159 @@ export class MobileUIManager {
       case 'fullscreen_guide':
         this._renderFullscreenGuidePanel();
         break;
+      case 'display':
+        this._renderDisplayPanel();
+        break;
       default:
         this.closeModal();
     }
+  }
+
+  syncDisplayUi(metrics) {
+    if (!metrics) return;
+    this.lastDisplayMetrics = metrics;
+    this._renderTitleDisplayBar(metrics);
+    if (this.activePanel === 'display') {
+      this._renderDisplayPanel();
+    }
+  }
+
+  _renderTitleDisplayBar(metrics) {
+    const bar = this.dom.titleDisplayBar;
+    if (!bar || !metrics) return;
+    const activePresetId = metrics.cfg?.presetId || 'auto';
+    const chipsHtml = DISPLAY_PRESETS.map((p) => {
+      const active = p.id === activePresetId ? ' active' : '';
+      return `<button type="button" class="title-preset-chip${active}" data-display-preset="${p.id}">${escapeHtml(p.name)}</button>`;
+    }).join('');
+    bar.innerHTML = `
+      <span class="title-display-label">🖥 屏幕适配：</span>
+      ${chipsHtml}
+      <button type="button" class="title-preset-chip more-btn" data-open-display-modal="1">比例/微调…</button>
+    `;
+    bar.querySelectorAll('[data-display-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.getAttribute('data-display-preset');
+        this.actions.onChangeDisplaySettings?.({ presetId: pid });
+      });
+    });
+    bar.querySelector('[data-open-display-modal]')?.addEventListener('click', () => {
+      this.openPanel('display', this.lastState);
+    });
+  }
+
+  _renderDisplayPanel() {
+    const metrics = this.lastDisplayMetrics || this.actions.getDisplayMetrics?.();
+    this._setModalHeader('屏幕显示与视野适配', '自适应不同手机屏幕 · 可随时一键切换');
+    if (!this.dom.modalBody || !metrics) return;
+
+    const cfg = metrics.cfg;
+    const orientText = metrics.isLandscape ? '横屏' : '竖屏';
+    const zoomPct = Math.round((1 + (cfg.zoomOffset || 0)) * 100);
+    const uiPct = Math.round((1 + (cfg.uiOffset || 0)) * 100);
+
+    const presetsHtml = DISPLAY_PRESETS.map((p) => {
+      const isAct = p.id === cfg.presetId;
+      return `
+        <button type="button" class="display-preset-card${isAct ? ' active' : ''}" data-preset-id="${p.id}">
+          <div class="display-preset-head">
+            <span class="display-preset-name">${isAct ? '✓ ' : ''}${escapeHtml(p.name)}</span>
+            <span class="display-preset-badge">${escapeHtml(p.badge)}</span>
+          </div>
+          <div class="display-preset-desc">${escapeHtml(p.desc)}</div>
+        </button>
+      `;
+    }).join('');
+
+    const fitsHtml = FIT_MODES.map((m) => {
+      const isAct = m.id === cfg.fitMode;
+      return `
+        <button type="button" class="fit-mode-btn${isAct ? ' active' : ''}" data-fit-mode="${m.id}">
+          <span class="fit-mode-title">${isAct ? '✓ ' : ''}${escapeHtml(m.name)}</span>
+          <span class="fit-mode-sub">${escapeHtml(m.desc)}</span>
+        </button>
+      `;
+    }).join('');
+
+    this.dom.modalBody.innerHTML = `
+      <div class="display-live-bar">
+        <span>当前视口：<strong>${metrics.stageW}×${metrics.stageH}</strong>（${orientText}）</span>
+        <span>镜头 <strong>${metrics.cameraZoom.toFixed(2)}×</strong> · 视野约 <strong>${metrics.tilesX}×${metrics.tilesY} 格</strong> · 控件 <strong>${Math.round(metrics.padScale * 100)}%</strong></span>
+      </div>
+
+      <div class="panel-section">
+        <div class="section-title">1. 默认显示方案（按机型与习惯一键切换）</div>
+        <div class="display-preset-grid">${presetsHtml}</div>
+      </div>
+
+      <div class="panel-section">
+        <div class="section-title">2. 画面比例适配</div>
+        <div class="fit-mode-row">${fitsHtml}</div>
+      </div>
+
+      <div class="panel-section">
+        <div class="section-title">3. 精细微调</div>
+        <div class="display-tuner-row">
+          <div>
+            <div style="font-weight:700;">镜头视野缩放</div>
+            <div style="font-size:11px;color:#a196b0;">调小看得更广，调大像素角色更近更清晰</div>
+          </div>
+          <div class="display-tuner-controls">
+            <button type="button" class="display-step-btn" data-zoom-delta="-0.05">－</button>
+            <span class="display-step-val">${zoomPct}%</span>
+            <button type="button" class="display-step-btn" data-zoom-delta="0.05">＋</button>
+          </div>
+        </div>
+        <div class="display-tuner-row">
+          <div>
+            <div style="font-weight:700;">HUD 与摇杆按键大小</div>
+            <div style="font-size:11px;color:#a196b0;">同步微调顶部血条、小地图与技能轮盘尺寸</div>
+          </div>
+          <div class="display-tuner-controls">
+            <button type="button" class="display-step-btn" data-ui-delta="-0.05">－</button>
+            <span class="display-step-val">${uiPct}%</span>
+            <button type="button" class="display-step-btn" data-ui-delta="0.05">＋</button>
+          </div>
+        </div>
+        <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+          <button type="button" id="btn-reset-display" class="secondary-btn">恢复智能自适应默认</button>
+        </div>
+      </div>
+    `;
+
+    this.dom.modalBody.querySelectorAll('[data-preset-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const presetId = btn.getAttribute('data-preset-id');
+        this.actions.onChangeDisplaySettings?.({ presetId, zoomOffset: 0, uiOffset: 0 });
+      });
+    });
+
+    this.dom.modalBody.querySelectorAll('[data-fit-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const fitMode = btn.getAttribute('data-fit-mode');
+        this.actions.onChangeDisplaySettings?.({ fitMode });
+      });
+    });
+
+    this.dom.modalBody.querySelectorAll('[data-zoom-delta]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const delta = parseFloat(btn.getAttribute('data-zoom-delta') || '0');
+        const next = Math.round(((cfg.zoomOffset || 0) + delta) * 100) / 100;
+        this.actions.onChangeDisplaySettings?.({ zoomOffset: next });
+      });
+    });
+
+    this.dom.modalBody.querySelectorAll('[data-ui-delta]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const delta = parseFloat(btn.getAttribute('data-ui-delta') || '0');
+        const next = Math.round(((cfg.uiOffset || 0) + delta) * 100) / 100;
+        this.actions.onChangeDisplaySettings?.({ uiOffset: next });
+      });
+    });
+
+    this.dom.modalBody.querySelector('#btn-reset-display')?.addEventListener('click', () => {
+      this.actions.onResetDisplaySettings?.();
+    });
   }
 
   _isStandaloneApp() {
