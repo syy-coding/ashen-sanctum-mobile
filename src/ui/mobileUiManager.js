@@ -352,6 +352,7 @@ export class MobileUIManager {
       btnSaveNow: byId('btn-save-now'),
       btnSwitchChar: byId('btn-switch-char'),
       btnSound: byId('btn-sound'),
+      btnFullscreen: byId('btn-fullscreen'),
       btnHelp: byId('btn-help'),
 
       // Center Notifications
@@ -488,6 +489,16 @@ export class MobileUIManager {
     this.dom.btnSound?.addEventListener('click', () => {
       this.actions.onToggleMute?.();
     });
+
+    this.dom.btnFullscreen?.addEventListener('click', () => {
+      this.setQuickMenuOpen(false);
+      this.toggleFullscreen();
+    });
+
+    const syncFsBtn = () => this._updateFullscreenButton();
+    document.addEventListener('fullscreenchange', syncFsBtn);
+    document.addEventListener('webkitfullscreenchange', syncFsBtn);
+    syncFsBtn();
 
     this.dom.btnHelp?.addEventListener('click', () => {
       this.setQuickMenuOpen(false);
@@ -1639,7 +1650,7 @@ export class MobileUIManager {
 
   openPanel(panelName, state = this.lastState) {
     if (state) this.lastState = state;
-    if (!this.lastState && panelName !== 'help') return;
+    if (!this.lastState && panelName !== 'help' && panelName !== 'fullscreen_guide') return;
 
     this.activePanel = panelName;
     this.closeItemSheet();
@@ -1703,9 +1714,91 @@ export class MobileUIManager {
       case 'help':
         this._renderHelpPanel();
         break;
+      case 'fullscreen_guide':
+        this._renderFullscreenGuidePanel();
+        break;
       default:
         this.closeModal();
     }
+  }
+
+  _isStandaloneApp() {
+    return Boolean(
+      window.navigator.standalone === true ||
+      window.matchMedia?.('(display-mode: fullscreen)')?.matches ||
+      window.matchMedia?.('(display-mode: standalone)')?.matches
+    );
+  }
+
+  _updateFullscreenButton() {
+    const btn = this.dom.btnFullscreen;
+    if (!btn) return;
+    const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    if (isFs) {
+      btn.textContent = '⛶ 退全屏';
+    } else if (this._isStandaloneApp()) {
+      btn.textContent = '⛶ 全屏中';
+    } else {
+      btn.textContent = '⛶ 全屏';
+    }
+  }
+
+  async toggleFullscreen() {
+    const doc = document;
+    const root = document.documentElement;
+    const isFs = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+
+    if (isFs) {
+      try {
+        if (doc.exitFullscreen) await doc.exitFullscreen();
+        else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+      } catch (_) {}
+      this._updateFullscreenButton();
+      return;
+    }
+
+    const reqFs = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (reqFs) {
+      try {
+        await reqFs.call(root, { navigationUI: 'hide' });
+        this._updateFullscreenButton();
+        this.showBanner('已开启全屏模式', 1.6);
+        return;
+      } catch (_) {
+        // Fall through to PWA full-screen guide if blocked (e.g. iOS Safari)
+      }
+    }
+
+    if (this._isStandaloneApp()) {
+      this.showBanner('当前已处于桌面全屏模式', 1.8);
+      return;
+    }
+
+    this.openPanel('fullscreen_guide', this.lastState);
+  }
+
+  _renderFullscreenGuidePanel() {
+    this._setModalHeader('手机全屏游玩指引', '隐藏浏览器地址栏与工具栏');
+    if (!this.dom.modalBody) return;
+    this.dom.modalBody.innerHTML = `
+      <div class="panel-section">
+        <div class="section-title">iPhone / iPad (Safari) — 添加到主屏幕</div>
+        <div class="info-list" style="line-height:1.75;color:#ede6d6;">
+          <div>由于 iOS 浏览器安全限制，Safari 标签页无法直接隐藏地址栏，但可以通过「主屏幕应用」实现无地址栏全屏：</div>
+          <div>1. 点击 Safari 底部中间的 <strong>分享按钮（方框带向上箭头 ⎋）</strong></div>
+          <div>2. 向下滑动菜单，点击 <strong>「添加到主屏幕」</strong> → 右上角点击 <strong>「添加」</strong></div>
+          <div>3. 返回手机桌面，从刚生成的 <strong>《灰烬圣所》图标</strong> 打开，即可获得类似原生 App 的全屏体验！</div>
+          <div style="color:#a196b0;font-size:12px;">提示：横屏游玩时状态栏也会自动隐藏，双摇杆视野最佳。</div>
+        </div>
+      </div>
+      <div class="panel-section">
+        <div class="section-title">Android (Chrome / Edge)</div>
+        <div class="info-list" style="line-height:1.75;color:#ede6d6;">
+          <div>1. 在浏览器右上角点击 <strong>⋮ → 添加到主屏幕 / 安装应用</strong>，从桌面图标启动即为全屏模式。</div>
+          <div>2. 如支持全屏接口，也可以直接点击游戏右上角 <strong>「≡ 菜单 → ⛶ 全屏」</strong> 一键隐藏状态栏和地址栏。</div>
+        </div>
+      </div>
+    `;
   }
 
   _setModalHeader(title, subtitle = '') {
